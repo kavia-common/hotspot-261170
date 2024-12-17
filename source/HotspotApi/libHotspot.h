@@ -82,14 +82,6 @@
 #define WEB_CONF_ENABLE         "eRT.com.cisco.spvtg.ccsp.webpa.WebConfigRfcEnable"
      
 #define END_POINT_IP 40
-#if defined (_CBR_PRODUCT_REQ_)
-   #define MAX_VAP      5
-   #define PSM_VLAN_PUBLIC        "dmsb.l2net.11.Vid"
-#elif defined (_XB8_PRODUCT_REQ_) && defined(RDK_ONEWIFI)
-   #define MAX_VAP      6
-#else
-   #define MAX_VAP      4
-#endif
 #define VAP_NAME     30
 
 #define N_HOTSPOT_JSON      "/nvram/hotspot.json"

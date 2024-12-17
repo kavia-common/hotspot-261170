@@ -27,6 +27,15 @@
 
 #include "webconfig_framework.h"
 
+#if defined (_CBR_PRODUCT_REQ_)
+   #define MAX_VAP      5
+   #define PSM_VLAN_PUBLIC        "dmsb.l2net.11.Vid"
+#elif defined (_XB8_PRODUCT_REQ_) && defined(RDK_ONEWIFI)
+   #define MAX_VAP      6
+#else
+   #define MAX_VAP      4
+#endif
+
 typedef struct
 {
     size_t    entries_count;	   
@@ -80,7 +89,7 @@ typedef struct {
     char         set_primary_endpoint[40];
     char         set_sec_endpoint[40];
     bool         set_gre_enable;
-    int          vlan_id_list[5];
+    int          vlan_id_list[MAX_VAP];
 } tunnelSet_t;
 
 typedef void (*callbackHotspot)(tunnelSet_t *tunnelSet);	
