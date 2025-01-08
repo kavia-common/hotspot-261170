@@ -48,6 +48,9 @@
 #include "breakpad_wrapper.h"
 #endif
 #define DEBUG_INI_NAME "/etc/debug.ini"
+#include "cap.h"
+static cap_user appcaps;
+
 extern char*                                pComponentName;
 char                                        g_Subsystem[32]         = {0};
 int consoleDebugEnable = 0;
@@ -187,6 +190,32 @@ void sig_handler(int sig)
 
 }
 
+static bool drop_root()
+{
+    bool ret = false;
+    bool retval = false;
+    ret = isBlocklisted();
+    if(ret)
+    {
+        CcspTraceInfo(("NonRoot feature is disabled\n"));
+    }
+    else
+    {
+    CcspTraceInfo(("NonRoot feature is enabled, dropping root privileges for CcspHotspot process\n"));
+    appcaps.caps = NULL;
+    appcaps.user_name = NULL;
+
+    if(init_capability() != NULL) {
+        if(drop_root_caps(&appcaps) != -1) {
+            if(update_process_caps(&appcaps) != -1) {
+                read_capability(&appcaps);
+                retval = true;
+              }
+           }
+        }
+    }
+    return retval;
+}
 
 int main(int argc, char* argv[])
 {
@@ -206,6 +235,8 @@ int main(int argc, char* argv[])
     setlinebuf(stderr);
 
     debugLogFile = stderr;
+  
+    rdk_logger_init(DEBUG_INI_NAME);
 
     t2_init("ccsp-hotspot");
 
@@ -294,6 +325,10 @@ int main(int argc, char* argv[])
      }
 
     pComponentName = CCSP_COMPONENT_NAME_HOTSPOT;
+
+    if(!drop_root()) {
+         CcspTraceInfo(("drop_root method failed!\n"));
+    }
 
     if ( bRunAsDaemon ) 
         daemonize();
