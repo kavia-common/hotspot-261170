@@ -31,7 +31,10 @@ HotspotApi_gtest_bin_CPPFLAGS = -I$(PKG_CONFIG_SYSROOT_DIR)$(includedir)/gtest \
                                  -I${top_srcdir}/source/include \
                                  -I${top_srcdir}/source/util \
                                  -I${top_srcdir}/source/HotspotApi \
-                                 -I$(PKG_CONFIG_SYSROOT_DIR)$(includedir)/ccsp
+                                 -I$(PKG_CONFIG_SYSROOT_DIR)$(includedir)/ccsp \
+                                 -DCORE_NET_LIB \
+                                 -D_ARRIS_XB6_PRODUCT_REQ_
+
 HotspotApi_gtest_bin_SOURCES = ${top_builddir}/source/HotspotApi/HotspotApi.c \
                                 ${top_builddir}/source/HotspotApi/HotspotLib.c \
                                 ${top_builddir}/source/HotspotApi/HotspotJansson.c \
@@ -47,7 +50,8 @@ HotspotApi_gtest_bin_LDADD = $(HOME)/usr/local/lib/libmock_ccsp_common.la \
                               $(HOME)/usr/local/lib/libmock_safec_lib.la \
                               $(HOME)/usr/local/lib/libmock_telemetry.la \
                               $(HOME)/usr/local/lib/libmock_jansson.la \
-                              $(HOME)/usr/local/lib/libmock_file_io.la
+                              $(HOME)/usr/local/lib/libmock_file_io.la \
+                              $(HOME)/usr/local/lib/libmock_libnet.la
 
 #Code Coverage Flags
 AM_CFLAGS += -fprofile-arcs -ftest-coverage

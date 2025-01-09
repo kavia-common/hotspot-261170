@@ -27,6 +27,11 @@
 
 #include <telemetry_busmessage_sender.h>
 
+//added for corenetlib
+#ifdef CORE_NET_LIB
+#include <libnet.h>
+#endif
+
 /**************************************************************************/
 /*      GLOBAL and STATIC  VARIABLES                                      */
 /**************************************************************************/
@@ -497,6 +502,10 @@ int hotspot_sysevent_enable_param()
 static void addBrideAndVlan(int vlanIndex, int wan_vlan){
      char   cmdBuf[1024];
      int    offset = 0;
+     #ifdef CORE_NET_LIB
+         libnet_status status = CNL_STATUS_SUCCESS;
+         char cmd[256] = {0};
+     #endif
 
      if( -1 == vlanIndex) {
          CcspTraceInfo(("HOTSPOT_LIB : %s Invalid Index for the  vlan id: %d\n",
@@ -507,12 +516,37 @@ static void addBrideAndVlan(int vlanIndex, int wan_vlan){
      CcspTraceInfo(("HOTSPOT_LIB : Adding Bride and vlan configuration: vlan id: %d vlanIndex: %d\n",
              wan_vlan, vlanIndex));
 
-     offset += snprintf(cmdBuf+offset, 
+     #ifdef CORE_NET_LIB
+     status = bridge_create(gVlanSyncData[vlanIndex].bridgeName);
+     if (status == CNL_STATUS_SUCCESS)
+     {
+       CcspTraceInfo(("Successfully created %s\n", gVlanSyncData[vlanIndex].bridgeName));
+     }
+     else
+     {
+       CcspTraceInfo(("Failed to create %s\n", gVlanSyncData[vlanIndex].bridgeName));
+     }
+     #else
+     offset += snprintf(cmdBuf+offset,
                                 sizeof(cmdBuf) - offset,
-                                "brctl addbr %s; ", gVlanSyncData[vlanIndex].bridgeName);    
-     offset += snprintf(cmdBuf+offset, 
+                                "brctl addbr %s; ", gVlanSyncData[vlanIndex].bridgeName);
+     #endif
+
+     #ifdef CORE_NET_LIB
+     status = interface_up(gVlanSyncData[vlanIndex].bridgeName);
+     if (status == CNL_STATUS_SUCCESS)
+     {
+       CcspTraceInfo(("Successfully brought up %s\n", gVlanSyncData[vlanIndex].bridgeName));
+     }
+     else
+     {
+       CcspTraceInfo(("Failed to bring up %s\n", gVlanSyncData[vlanIndex].bridgeName));
+     }
+     #else
+     offset += snprintf(cmdBuf+offset,
                                 sizeof(cmdBuf) - offset,
-                                "ifconfig %s up; ", gVlanSyncData[vlanIndex].bridgeName);    
+                                "ifconfig %s up; ", gVlanSyncData[vlanIndex].bridgeName);
+     #endif
 
      if((oldTunnelData.Vlans[vlanIndex] !=0) && (oldTunnelData.Vlans[vlanIndex] != wan_vlan)){
          CcspTraceInfo(("HOTSPOT_LIB : Deleting Vlan interface gretap0.%d ...\n",oldTunnelData.Vlans[vlanIndex]));
@@ -527,32 +561,143 @@ static void addBrideAndVlan(int vlanIndex, int wan_vlan){
          #endif
      }
 
-     offset += snprintf(cmdBuf+offset, 
+     #ifdef CORE_NET_LIB
+     status = vlan_create(GRE_IFNAME, wan_vlan);
+     if (status == CNL_STATUS_SUCCESS)
+     {
+       CcspTraceInfo(("Successfully created %s.%d\n", GRE_IFNAME, wan_vlan));
+     }
+     else
+     {
+       CcspTraceInfo(("Failed to create %s.%d\n", GRE_IFNAME, wan_vlan));
+     }
+     #else
+     offset += snprintf(cmdBuf+offset,
                                 sizeof(cmdBuf) - offset,
-                                "vconfig add %s %d; ",GRE_IFNAME, wan_vlan);  
-     offset += snprintf(cmdBuf+offset, 
+                                "vconfig add %s %d; ",GRE_IFNAME, wan_vlan);
+     #endif
+
+     #ifdef CORE_NET_LIB
+     memset(cmd, 0, sizeof(cmd));
+     snprintf(cmd, sizeof(cmd), "%s.%d", GRE_IFNAME, wan_vlan);
+     status = interface_add_to_bridge(gVlanSyncData[vlanIndex].bridgeName, cmd);
+     if(status == CNL_STATUS_SUCCESS)
+     {
+        CcspTraceInfo(("Successfully added %s to %s\n", cmd, gVlanSyncData[vlanIndex].bridgeName));
+     }
+     else
+     {
+        CcspTraceInfo(("Failed to add %s to %s\n", cmd, gVlanSyncData[vlanIndex].bridgeName));
+     }
+     #else
+     offset += snprintf(cmdBuf+offset,
                                 sizeof(cmdBuf) - offset,
-                                "brctl addif %s %s.%d; ", gVlanSyncData[vlanIndex].bridgeName, GRE_IFNAME, wan_vlan);    
-     offset += snprintf(cmdBuf+offset, 
+                                "brctl addif %s %s.%d; ", gVlanSyncData[vlanIndex].bridgeName, GRE_IFNAME, wan_vlan);
+     #endif
+
+     #ifdef CORE_NET_LIB
+     status = interface_up(GRE_IFNAME);
+     if (status == CNL_STATUS_SUCCESS)
+     {
+       CcspTraceInfo(("Successfully brought up %s\n", GRE_IFNAME));
+     }
+     else
+     {
+       CcspTraceInfo(("Failed to bring up %s\n", GRE_IFNAME));
+     }
+     #else
+     offset += snprintf(cmdBuf+offset,
                                 sizeof(cmdBuf) - offset,
-                                "ifconfig %s up; ",GRE_IFNAME);    
-     offset += snprintf(cmdBuf+offset, 
+                                "ifconfig %s up; ",GRE_IFNAME);
+     #endif
+
+     #ifdef CORE_NET_LIB
+     memset(cmd, 0, sizeof(cmd));
+     snprintf(cmd, sizeof(cmd), "%s.%d", GRE_IFNAME, wan_vlan);
+     status = interface_up(cmd);
+     if (status == CNL_STATUS_SUCCESS)
+     {
+       CcspTraceInfo(("Successfully brought up %s\n", cmd));
+     }
+     else
+     {
+       CcspTraceInfo(("Failed to bring up %s\n", cmd));
+     }
+     #else
+     offset += snprintf(cmdBuf+offset,
                                 sizeof(cmdBuf) - offset,
-                                "ifconfig %s.%d up; ",GRE_IFNAME, wan_vlan);    
+                                "ifconfig %s.%d up; ",GRE_IFNAME, wan_vlan);
+     #endif
+
      /* Add platform specific flag */
      #if defined (_ARRIS_XB6_PRODUCT_REQ_)
+     #ifdef CORE_NET_LIB
+     status = vlan_create(NMOCA_IFNAME, wan_vlan);
+     if (status == CNL_STATUS_SUCCESS)
+     {
+       CcspTraceInfo(("Successfully created %s.%d\n", NMOCA_IFNAME, wan_vlan));
+     }
+     else
+     {
+       CcspTraceInfo(("Failed to created %s.%d\n", NMOCA_IFNAME, wan_vlan));
+     }
+     #else
      offset += snprintf(cmdBuf+offset,
                                 sizeof(cmdBuf) - offset,
                                 "vconfig add %s %d; ",NMOCA_IFNAME, wan_vlan);
+     #endif
+
+     #ifdef CORE_NET_LIB
+     memset(cmd, 0, sizeof(cmd));
+     snprintf(cmd, sizeof(cmd), "%s.%d", NMOCA_IFNAME, wan_vlan);
+     status = interface_add_to_bridge(gVlanSyncData[vlanIndex].bridgeName, cmd);
+     if(status == CNL_STATUS_SUCCESS)
+     {
+        CcspTraceInfo(("Successfully added %s to %s\n", cmd, gVlanSyncData[vlanIndex].bridgeName));
+     }
+     else
+     {
+        CcspTraceInfo(("Failed to add %s to %s\n", cmd, gVlanSyncData[vlanIndex].bridgeName));
+     }
+     #else
      offset += snprintf(cmdBuf+offset,
                                 sizeof(cmdBuf) - offset,
                                 "brctl addif %s %s.%d; ",gVlanSyncData[vlanIndex].bridgeName,NMOCA_IFNAME, wan_vlan);
+     #endif
+
+     #ifdef CORE_NET_LIB
+     status = interface_up(NMOCA_IFNAME);
+     if (status == CNL_STATUS_SUCCESS)
+     {
+       CcspTraceInfo(("Successfully brought up %s\n", NMOCA_IFNAME));
+     }
+     else
+     {
+       CcspTraceInfo(("Failed to bring up %s\n", NMOCA_IFNAME));
+     }
+     #else
      offset += snprintf(cmdBuf+offset,
                                 sizeof(cmdBuf) - offset,
-                                "ifconfig %s up; ", NMOCA_IFNAME);                                                                               
+                                "ifconfig %s up; ", NMOCA_IFNAME);
+     #endif
+
+     #ifdef CORE_NET_LIB
+     memset(cmd, 0, sizeof(cmd));
+     snprintf(cmd, sizeof(cmd), "%s.%d",  NMOCA_IFNAME, wan_vlan);
+     status= interface_up(cmd);
+     if (status == CNL_STATUS_SUCCESS)
+     {
+       CcspTraceInfo(("Successfully brought up %s\n", cmd));
+     }
+     else
+     {
+       CcspTraceInfo(("Failed to bring up %s\n", cmd));
+     }
+     #else
      offset += snprintf(cmdBuf+offset,
                                 sizeof(cmdBuf) - offset,
-                                "ifconfig %s.%d up; ", NMOCA_IFNAME, wan_vlan); 
+                                "ifconfig %s.%d up; ", NMOCA_IFNAME, wan_vlan);
+     #endif
      #endif
 
      CcspTraceInfo(("HOTSPOT_LIB : Buffer 2 gre add = %s %d\n", cmdBuf, offset));
@@ -977,10 +1122,23 @@ int deleteHotspot(){
              int index;
              for(index = 0; index < MAX_VAP; index++){
                  if (gVlanSyncData[index].bitVal & vapBitMask){
+                      #ifdef CORE_NET_LIB
+                      libnet_status status = CNL_STATUS_SUCCESS;
+                      status = interface_add_to_bridge(gVlanSyncData[index].bridgeName, gVlanSyncData[index].vapInterface);
+                      if(status == CNL_STATUS_SUCCESS)
+                      {
+                      CcspTraceInfo(("Successfully added %s to %s\n", gVlanSyncData[index].vapInterface, gVlanSyncData[index].bridgeName));
+                      }
+                      else
+                      {
+                      CcspTraceInfo(("Failed to add %s to %s\n", gVlanSyncData[index].vapInterface, gVlanSyncData[index].bridgeName));
+                      }
+                      #else
                       char cmdBuf[1024];
                       int offset = snprintf(cmdBuf, sizeof(cmdBuf), "brctl addif %s %s", gVlanSyncData[index].bridgeName, gVlanSyncData[index].vapInterface);
                       CcspTraceInfo(("HOTSPOT_LIB : Buffer 4 gre confirm vap = %s %d\n", cmdBuf, offset));
                       sys_execute_cmd(cmdBuf);
+                      #endif
                   }
               }
 #endif
@@ -1037,13 +1195,49 @@ void populate_old_params_to_structure(){
 
 int checkGreInterface_Exist(int vlan_ID, char *bridge_name)
 {
-	FILE *fp = NULL;
+        char   gre_Interface[24] = {0};
+        memset(gre_Interface, '\0', sizeof(gre_Interface));
+        snprintf(gre_Interface, sizeof(gre_Interface), "%s.%d", GRE_IFNAME, vlan_ID);
+        #ifdef CORE_NET_LIB
+        libnet_status status = CNL_STATUS_SUCCESS;
+        struct bridge_info bridge;
+        status = bridge_get_info(bridge_name, &bridge);
+        if (status == CNL_STATUS_SUCCESS)
+        {
+           CcspTraceInfo(("Bridge name: %s\n", bridge_name));
+           CcspTraceInfo(("Interface count: %d\n", bridge.slave_count));
+
+           for (int i = 0; i < bridge.slave_count; i++)
+           {
+              if (bridge.slave_name[i] != NULL)
+              {
+                 CcspTraceInfo(("Slave %d: %s\n", i + 1, bridge.slave_name[i]));
+                 if(strcmp(bridge.slave_name[i], gre_Interface) == 0)
+                 {
+                    CcspTraceInfo(("HOTSPOT_LIB : %s is attached to %s\n",gre_Interface, bridge_name));
+                    bridge_free_info(&bridge);
+		    return INTERFACE_EXIST;
+                 }
+              }
+              else
+              {
+                 CcspTraceInfo(("Slave %d: <NULL>\n", i + 1));
+              }
+           }
+           CcspTraceError(("HOTSPOT_LIB : %s is not attached to %s\n",gre_Interface, bridge_name));
+           bridge_free_info(&bridge);
+	   return INTERFACE_NOT_EXIST;
+        }
+        else
+        {
+           CcspTraceInfo(("Failed to display the interface for the bridge %s\n", bridge_name));
+           return INTERFACE_NOT_EXIST;
+        }
+        #else
+        FILE *fp = NULL;
 	int ret =0;
 	char *token = NULL;
-    char   gre_Interface[24] = {0};
-    memset(gre_Interface, '\0', sizeof(gre_Interface));
-    snprintf(gre_Interface, sizeof(gre_Interface), "%s.%d", GRE_IFNAME, vlan_ID);
-    char syscmd[1024] = {'\0'};
+        char syscmd[1024] = {'\0'};
 	char if_list[IFLIST_SIZE] = {'\0'};
         memset(syscmd, 0, sizeof(syscmd));
         snprintf(syscmd, sizeof(syscmd), "brctl show %s | sed '1d' | awk '{print $NF}' | grep %s | tr '\n' ' ' ",bridge_name, gre_Interface);
@@ -1073,6 +1267,7 @@ int checkGreInterface_Exist(int vlan_ID, char *bridge_name)
 	}
 	CcspTraceError(("HOTSPOT_LIB : %s is not attached to %s\n",gre_Interface, bridge_name));
 	return INTERFACE_NOT_EXIST;
+  #endif
 }
 
 int confirmVap(){
@@ -1097,9 +1292,22 @@ int confirmVap(){
                 int offset = 0;
 
 #if !defined(RDK_ONEWIFI)
-                offset += snprintf(cmdBuf+offset, 
+                #ifdef CORE_NET_LIB
+                libnet_status status = CNL_STATUS_SUCCESS;
+                status = interface_add_to_bridge(gVlanSyncData[index].bridgeName, gVlanSyncData[index].vapInterface);
+                if(status == CNL_STATUS_SUCCESS)
+                {
+                  CcspTraceInfo(("Successfully added %s to %s\n", gVlanSyncData[index].vapInterface, gVlanSyncData[index].bridgeName));
+                }
+                else
+                {
+                  CcspTraceInfo(("Failed to add %s to %s\n", gVlanSyncData[index].vapInterface, gVlanSyncData[index].bridgeName));
+                }
+                #else
+                offset += snprintf(cmdBuf+offset,
                                 sizeof(cmdBuf) - offset,
                                 "brctl addif %s %s; ", gVlanSyncData[index].bridgeName, gVlanSyncData[index].vapInterface);
+                #endif
 #endif
                 offset += snprintf(cmdBuf+offset, 
                                 sizeof(cmdBuf) - offset,

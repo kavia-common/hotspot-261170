@@ -37,6 +37,7 @@
 #include <mocks/mock_telemetry.h>
 #include <mocks/mock_jansson.h>
 #include <mocks/mock_file_io.h>
+#include <mocks/mock_libnet.h>
 
 extern "C" {
 #include "libHotspot.h"
@@ -46,6 +47,7 @@ using ::testing::_;
 using ::testing::Return;
 using ::testing::StrEq;
 using ::testing::DoAll;
+using ::testing::AtLeast;
 
 SyseventMock * g_syseventMock = nullptr;
 UtilMock * g_utilMock = nullptr;
@@ -58,6 +60,7 @@ PsmMock * g_psmMock = nullptr;
 telemetryMock * g_telemetryMock = nullptr;
 JanssonMock * g_janssonMock = nullptr;
 FileIOMock * g_fileIOMock = nullptr;
+LibnetMock * g_libnetMock = nullptr;
 
 char g_Subsystem[32] = {0};
 extern int gSyseventfd;
@@ -66,6 +69,7 @@ extern vlanSyncData_s gVlanSyncData[];
 extern tunnel_params oldTunnelData;
 extern tunneldoc_t *tempTunnelData;
 extern bool gXfinityEnable;
+extern char vapBitMask;
 extern int vlanIdList[MAX_VAP];
 typedef void* ANSC_HANDLE;
 ANSC_HANDLE bus_handle;
@@ -86,6 +90,7 @@ class HotspotApiTestFixture : public ::testing::Test {
         telemetryMock mockedTelemetry;
         JanssonMock mockedJansson;
         FileIOMock mockedFileIO;
+        LibnetMock mockedLibnet;
 
         HotspotApiTestFixture()
         {
@@ -104,6 +109,7 @@ class HotspotApiTestFixture : public ::testing::Test {
             g_telemetryMock = &mockedTelemetry;
             g_janssonMock = &mockedJansson;
             g_fileIOMock = &mockedFileIO;
+            g_libnetMock = &mockedLibnet;
         }
         virtual ~HotspotApiTestFixture()
         {
@@ -119,6 +125,7 @@ class HotspotApiTestFixture : public ::testing::Test {
             g_telemetryMock = nullptr;
             g_janssonMock = nullptr;
             g_fileIOMock = nullptr;
+            g_libnetMock = nullptr;
         }
 
         virtual void SetUp()
@@ -708,8 +715,131 @@ TEST_F(HotspotApiTestFixture, deleteHotspot) {
     EXPECT_CALL(*g_utilMock, system(StrEq("rm /tmp/.hotspot_blob_inprogress"))).Times(1).WillOnce(Return(0));
 
     result = deleteHotspot();
+
     EXPECT_EQ(ROLLBACK_SUCCESS, result);
 }
+
+#ifdef CORE_NET_LIB
+TEST_F(HotspotApiTestFixture, deleteHotspot_Corenetlib) {
+    int result;
+    json_t *nullObj = nullptr;
+    vlanSyncData_s gVlanSyncData[10];  // Declare array of structures
+    int index = 0;  // Ensure index is defined
+    gVlanSyncData[index].bitVal = 0x01;
+    vapBitMask = 0x01;
+    gXfinityEnable = true;
+
+    json_t* mock_json_tun_root = new json_t;
+    json_t* ecount = new json_t;
+    json_t* jpriEndpoint = new json_t;
+    json_t* jsecEndpoint = new json_t;
+    json_t* jdscp = new json_t;
+    json_t* jgre_enable = new json_t;
+    json_t* json_tun = new json_t;
+    json_t* json_vap_name = new json_t;
+    json_t* json_wan_vlan = new json_t;
+    json_t* json_vap_enable = new json_t;
+    json_t* jsonVapName = new json_t;
+    json_t* jsonVapenable = new json_t;
+    json_t* jsonVapID = new json_t;
+
+    ecount->type = JSON_INTEGER;
+    jpriEndpoint->type = JSON_STRING;
+    jsecEndpoint->type = JSON_STRING;
+    jdscp->type = JSON_INTEGER;
+    jgre_enable->type = JSON_TRUE;
+    json_tun->type = JSON_OBJECT;
+    json_vap_name->type = JSON_ARRAY;
+    json_wan_vlan->type = JSON_ARRAY;
+    json_vap_enable->type = JSON_ARRAY;
+    jsonVapName->type = JSON_STRING;
+    jsonVapenable->type = JSON_TRUE;
+    jsonVapID->type = JSON_INTEGER;
+
+    mock_json_tun_root->refcount = 1;
+    ecount->refcount = 1;
+    jpriEndpoint->refcount = 1;
+    jsecEndpoint->refcount = 1;
+    jdscp->refcount = 1;
+    jgre_enable->refcount = 1;
+    json_tun->refcount = 1;
+    json_vap_name->refcount = 1;
+    json_wan_vlan->refcount = 1;
+    json_vap_enable->refcount = 1;
+    jsonVapName->refcount = 1;
+    jsonVapenable->refcount = 1;
+    jsonVapID->refcount = 1;
+
+    {
+        testing::InSequence s;
+
+        EXPECT_CALL(*g_janssonMock, json_load_file(StrEq(N_HOTSPOT_JSON), 0, _))
+            .Times(1).WillOnce(Return(mock_json_tun_root));
+
+        EXPECT_CALL(*g_janssonMock, json_object_get(mock_json_tun_root, StrEq(J_GRE_WRONG_SEC_EP_NAME)))
+            .Times(1).WillOnce(Return(nullObj));
+
+        EXPECT_CALL(*g_janssonMock, json_object_get(mock_json_tun_root, StrEq(J_GRE_SEC_EP_NAME)))
+            .Times(1).WillOnce(Return(nullObj));
+
+        EXPECT_CALL(*g_janssonMock, json_object_get(mock_json_tun_root, StrEq(J_GRE_DSCP)))
+            .Times(1).WillOnce(Return(nullObj));
+
+        EXPECT_CALL(*g_janssonMock, json_object_get(mock_json_tun_root, StrEq(J_GRE_ENT_COUNT)))
+            .Times(1).WillOnce(Return(ecount));
+
+        EXPECT_CALL(*g_janssonMock, json_integer_value(ecount)).Times(1).WillOnce(Return(1));
+
+        EXPECT_CALL(*g_janssonMock, json_object_get(mock_json_tun_root, StrEq(J_GRE_PRI_EP_NAME)))
+            .Times(1).WillOnce(Return(jpriEndpoint));
+
+        EXPECT_CALL(*g_janssonMock, json_string_value(jpriEndpoint)).Times(1).WillOnce(Return("192.168.1.1"));
+
+        EXPECT_CALL(*g_janssonMock, json_object_get(mock_json_tun_root, StrEq(J_GRE_SEC_EP_NAME)))
+            .Times(1).WillOnce(Return(jsecEndpoint));
+
+        EXPECT_CALL(*g_janssonMock, json_string_value(jsecEndpoint)).Times(1).WillOnce(Return("0.0.0.0"));
+
+        EXPECT_CALL(*g_janssonMock, json_object_get(mock_json_tun_root, StrEq(J_GRE_DSCP)))
+            .Times(1).WillOnce(Return(jdscp));
+
+        EXPECT_CALL(*g_janssonMock, json_integer_value(jdscp)).Times(1).WillOnce(Return(10));
+
+        EXPECT_CALL(*g_janssonMock, json_object_get(mock_json_tun_root, StrEq(J_GRE_ENABLE)))
+            .Times(1).WillOnce(Return(jgre_enable));
+
+        EXPECT_CALL(*g_janssonMock, json_object_get(mock_json_tun_root, StrEq(J_GRE_TUNNEL_NET)))
+            .Times(1).WillOnce(Return(json_tun));
+
+        EXPECT_CALL(*g_janssonMock, json_object_get(json_tun, StrEq(J_GRE_VAP_NAME)))
+            .Times(1).WillOnce(Return(json_vap_name));
+
+        EXPECT_CALL(*g_janssonMock, json_object_get(json_tun, StrEq(J_GRE_WAN_VLAN)))
+            .Times(1).WillOnce(Return(json_wan_vlan));
+
+        EXPECT_CALL(*g_janssonMock, json_object_get(json_tun, StrEq(J_GRE_VAP_ENABLE)))
+            .Times(1).WillOnce(Return(json_vap_enable));
+
+        EXPECT_CALL(*g_janssonMock, json_array_get(json_vap_name, 0)).Times(1).WillOnce(Return(jsonVapName));
+        EXPECT_CALL(*g_janssonMock, json_string_value(jsonVapName)).Times(1).WillOnce(Return("vap0"));
+        EXPECT_CALL(*g_janssonMock, json_array_get(json_vap_enable, 0)).Times(1).WillOnce(Return(jsonVapenable));
+        EXPECT_CALL(*g_janssonMock, json_array_get(json_wan_vlan, 0)).Times(1).WillOnce(Return(jsonVapID));
+        EXPECT_CALL(*g_janssonMock, json_integer_value(jsonVapID)).Times(1).WillOnce(Return(1));
+        EXPECT_CALL(*g_janssonMock, json_delete(_)).Times(testing::AnyNumber());
+    }
+
+    EXPECT_CALL(*g_utilMock, system(_)).WillRepeatedly(Return(0));
+    EXPECT_CALL(*g_syseventMock, sysevent_open(_, _, _, _, _)).Times(1).WillOnce(Return(0));
+
+    EXPECT_CALL(*g_syseventMock, sysevent_set(_, _, _, _, _)).WillRepeatedly(Return(0));
+    EXPECT_CALL(*g_fileIOMock, access(_, _)).Times(1).WillOnce(Return(0));
+    EXPECT_CALL(*g_libnetMock, interface_add_to_bridge(_, _)).WillRepeatedly(Return(CNL_STATUS_SUCCESS));
+
+    result = deleteHotspot();
+
+    EXPECT_EQ(ROLLBACK_SUCCESS, result);
+}
+#endif
 
 TEST_F(HotspotApiTestFixture, checkGreInterface_Exist) {
     int result;
@@ -724,6 +854,18 @@ TEST_F(HotspotApiTestFixture, checkGreInterface_Exist) {
     memset(gre_Interface, '\0', sizeof(gre_Interface));
     snprintf(gre_Interface, sizeof(gre_Interface), "%s.%d", GRE_IFNAME, vlan_id);
 
+    #ifdef CORE_NET_LIB
+    struct bridge_info bridge;
+    bridge.slave_count = 2;
+    bridge.slave_name[0] = (char*)"eth0";
+    bridge.slave_name[1] = (char*)"gretap0.101";
+    EXPECT_CALL(*g_libnetMock, bridge_get_info(StrEq(bridgeName), _))
+    .WillOnce(DoAll(testing::Invoke([&](char *, struct bridge_info *b) {
+        *b = bridge; // Copy structure manually
+        return CNL_STATUS_SUCCESS;
+    })));
+    EXPECT_CALL(*g_libnetMock, bridge_free_info(_)).Times(1);
+    #else
     memset(expectedCmd, '\0', sizeof(expectedCmd));
     snprintf(expectedCmd, sizeof(expectedCmd), "brctl show %s | sed '1d' | awk '{print $NF}' | grep %s | tr '\n' ' ' ", bridgeName, gre_Interface);
 
@@ -735,6 +877,7 @@ TEST_F(HotspotApiTestFixture, checkGreInterface_Exist) {
             Return(static_cast<char*>(expectedIfList))
         ));
     EXPECT_CALL(*g_fileIOMock, pclose(expectedFd)).Times(1).WillOnce(Return(0));
+    #endif
 
     result = checkGreInterface_Exist(vlan_id, bridgeName);
 
@@ -753,10 +896,23 @@ TEST_F(HotspotApiTestFixture, checkGreInterface_failure) {
     memset(gre_Interface, '\0', sizeof(gre_Interface));
     snprintf(gre_Interface, sizeof(gre_Interface), "%s.%d", GRE_IFNAME, vlan_id);
 
+    #ifdef CORE_NET_LIB
+    struct bridge_info bridge;
+    bridge.slave_count = 2;
+    bridge.slave_name[0] = (char*)"eth0";
+    bridge.slave_name[1] = (char*)"wlan0";
+    EXPECT_CALL(*g_libnetMock, bridge_get_info(StrEq(bridgeName), _))
+    .WillOnce(DoAll(testing::Invoke([&](char *, struct bridge_info *b) {
+        *b = bridge; // Copy structure manually
+        return CNL_STATUS_SUCCESS;
+    })));
+    EXPECT_CALL(*g_libnetMock, bridge_free_info(_)).Times(1);
+    #else
     memset(expectedCmd, '\0', sizeof(expectedCmd));
     snprintf(expectedCmd, sizeof(expectedCmd), "brctl show %s | sed '1d' | awk '{print $NF}' | grep %s | tr '\n' ' ' ", bridgeName, gre_Interface);
 
     EXPECT_CALL(*g_fileIOMock, popen(_, StrEq("r"))).Times(1).WillOnce(Return(expectedFd));
+    #endif
 
     result = checkGreInterface_Exist(vlan_id, bridgeName);
 
@@ -771,6 +927,19 @@ TEST_F(HotspotApiTestFixture, confirmVap_failure) {
     EXPECT_CALL(*g_fileIOMock, popen(_, StrEq("r"))).WillRepeatedly(Return(fp));
     EXPECT_CALL(*g_fileIOMock, access(StrEq(T_HOTSPOT_JSON), _)).Times(1).WillOnce(Return(1));
     EXPECT_CALL(*g_utilMock, system(StrEq("rm /tmp/.hotspot_blob_inprogress"))).Times(1).WillOnce(Return(0));
+    #ifdef CORE_NET_LIB
+    struct bridge_info bridge;
+    bridge.slave_count = 2;
+    bridge.slave_name[0] = (char*)"eth0";
+    bridge.slave_name[1] = (char*)"wlan0";
+    EXPECT_CALL(*g_libnetMock, bridge_get_info(_, _)).Times(AtLeast(1))
+    .WillRepeatedly(DoAll(testing::Invoke([&](char *, struct bridge_info *b) {
+        *b = bridge; // Copy structure manually
+        return CNL_STATUS_SUCCESS;
+    })));
+    EXPECT_CALL(*g_libnetMock, bridge_free_info(_)).Times(AtLeast(2));
+    EXPECT_CALL(*g_libnetMock, interface_add_to_bridge(_, _)).WillRepeatedly(Return(CNL_STATUS_SUCCESS));
+    #endif
 
     result = confirmVap();
 
@@ -787,6 +956,10 @@ TEST_F(HotspotApiTestFixture, confirmVap_success) {
     vlanIdList[1] = 102;
     vlanIdList[2] = 105;
     vlanIdList[3] = 106;
+    vlanSyncData_s gVlanSyncData[10];  // Declare array of structures
+    int index = 0;  // Ensure index is defined
+    gVlanSyncData[index].bitVal = 0x01;
+    vapBitMask = 0x01;
 
     oldTunnelData.isFirst = false;
     oldTunnelData.gre_enable = false;
@@ -811,11 +984,23 @@ TEST_F(HotspotApiTestFixture, confirmVap_success) {
     EXPECT_CALL(*g_utilMock, system(_)).WillRepeatedly(Return(0));
     EXPECT_CALL(*g_syseventMock, sysevent_set(_, _, _, _, _)).WillRepeatedly(Return(0));
     EXPECT_CALL(*g_psmMock, PSM_Set_Record_Value2(_, _, _, _, _)).WillRepeatedly(Return(CCSP_SUCCESS));
+    #ifdef CORE_NET_LIB
+    struct bridge_info bridge;
+    bridge.slave_count = 2;
+    bridge.slave_name[0] = (char*)"eth0";
+    bridge.slave_name[1] = (char*)"wlan0";
+    EXPECT_CALL(*g_libnetMock, bridge_get_info(_, _)).Times(AtLeast(1))
+    .WillRepeatedly(DoAll(testing::Invoke([&](char *, struct bridge_info *b) {
+        *b = bridge; // Copy structure manually
+        return CNL_STATUS_SUCCESS;
+    })));
+    EXPECT_CALL(*g_libnetMock, bridge_free_info(_)).Times(AtLeast(2));
+    EXPECT_CALL(*g_libnetMock, interface_add_to_bridge(_, _)).WillRepeatedly(Return(CNL_STATUS_SUCCESS));
+    #endif
 
     result = confirmVap();
     EXPECT_EQ(0, result);
 }
-
 
 TEST_F(HotspotApiTestFixture, calculateTimeout) {
     size_t result;
@@ -875,6 +1060,24 @@ TEST_F(HotspotApiTestFixture, configHotspotBridgeVlan_valid) {
     int vlan_id = 101;
 
     EXPECT_CALL(*g_utilMock, system(_)).Times(1).WillOnce(Return(0));
+    EXPECT_CALL(*g_libnetMock, bridge_create(_)).WillRepeatedly(Return(CNL_STATUS_SUCCESS));
+    EXPECT_CALL(*g_libnetMock, interface_up(_)).WillRepeatedly(Return(CNL_STATUS_SUCCESS));
+    EXPECT_CALL(*g_libnetMock, vlan_create(_, _)).WillRepeatedly(Return(CNL_STATUS_SUCCESS));
+    EXPECT_CALL(*g_libnetMock, interface_add_to_bridge(_, _)).WillRepeatedly(Return(CNL_STATUS_SUCCESS));
+    EXPECT_CALL(*g_telemetryMock, t2_event_d(StrEq("XWIFI_VLANID_10_split"), _)).Times(1).WillOnce(Return(T2ERROR_SUCCESS));
+
+    configHotspotBridgeVlan(vap_name, vlan_id);
+}
+
+TEST_F(HotspotApiTestFixture, configHotspotBridgeVlan_valid_corenet_failurecheck) {
+    char vap_name[] = "hotspot_secure_5g";
+    int vlan_id = 101;
+
+    EXPECT_CALL(*g_utilMock, system(_)).Times(1).WillOnce(Return(0));
+    EXPECT_CALL(*g_libnetMock, bridge_create(_)).WillRepeatedly(Return(CNL_STATUS_FAILURE));
+    EXPECT_CALL(*g_libnetMock, interface_up(_)).WillRepeatedly(Return(CNL_STATUS_FAILURE));
+    EXPECT_CALL(*g_libnetMock, vlan_create(_, _)).WillRepeatedly(Return(CNL_STATUS_FAILURE));
+    EXPECT_CALL(*g_libnetMock, interface_add_to_bridge(_, _)).WillRepeatedly(Return(CNL_STATUS_FAILURE));
     EXPECT_CALL(*g_telemetryMock, t2_event_d(StrEq("XWIFI_VLANID_10_split"), _)).Times(1).WillOnce(Return(T2ERROR_SUCCESS));
 
     configHotspotBridgeVlan(vap_name, vlan_id);
@@ -890,7 +1093,7 @@ TEST_F(HotspotApiTestFixture, configHotspotBridgeVlan_invalid) {
 TEST_F(HotspotApiTestFixture, recreate_tunnel_valid) {
     json_t *nullObj = nullptr;
 
-    EXPECT_CALL(*g_utilMock, system(StrEq("ip link del gretap0 ;"))).Times(1).WillOnce(Return(0));
+    EXPECT_CALL(*g_utilMock, system(StrEq("ip link del gretap0"))).Times(1).WillOnce(Return(0));
     EXPECT_CALL(*g_janssonMock, json_load_file(StrEq(N_HOTSPOT_JSON), _, _)).Times(1).WillOnce(Return(nullObj));
     EXPECT_CALL(*g_janssonMock, json_load_file(StrEq(WAN_FAILOVER_JSON), _, _)).Times(1).WillOnce(Return(nullObj));
 
