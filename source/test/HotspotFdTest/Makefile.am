@@ -33,6 +33,7 @@ HotspotFd_gtest_bin_CPPFLAGS = -I$(PKG_CONFIG_SYSROOT_DIR)$(includedir)/gtest \
                                  -I${top_srcdir}/source/hotspotfd/include \
                                  -I$(PKG_CONFIG_SYSROOT_DIR)$(includedir)/ccsp \
                                  -DUNIT_TEST_DOCKER_SUPPORT
+
 HotspotFd_gtest_bin_SOURCES =   ${top_builddir}/source/hotspotfd/cosa_hotspot_dml.c \
                                 ${top_builddir}/source/hotspotfd/dhcpsnooper.c \
                                 ${top_builddir}/source/hotspotfd/hotspotfd.c \
@@ -57,3 +58,4 @@ HotspotFd_gtest_bin_LDADD = $(HOME)/usr/local/lib/libmock_ccsp_common.la \
 AM_CFLAGS += -fprofile-arcs -ftest-coverage
 AM_CXXFLAGS += -fprofile-arcs -ftest-coverage
 HotspotFd_gtest_bin_LDFLAGS += --coverage
+

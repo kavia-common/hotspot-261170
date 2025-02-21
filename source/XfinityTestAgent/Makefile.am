@@ -18,10 +18,11 @@
 ##########################################################################
 bin_PROGRAMS = xfinitytest
 
-AM_CFLAGS = -I$(top_srcdir)/source 
-AM_CFLAGS += -I$(top_srcdir)/source/include 
-AM_CFLAGS += -I$(top_srcdir)/source/util 
+AM_CFLAGS = -I$(top_srcdir)/source
+AM_CFLAGS += -I$(top_srcdir)/source/include
+AM_CFLAGS += -I$(top_srcdir)/source/util
 AM_CFLAGS += -I$(top_srcdir)/source/hotspotfd/include
 
 AM_LDFLAGS = -lpthread -lz -lsysevent -lsyscfg -lulog -llmapi -lnetfilter_queue -lnfnetlink -lccsp_common -ltelemetry_msgsender -lsecure_wrapper -lprivilege
+
 xfinitytest_SOURCES = tunnelcheck.c
