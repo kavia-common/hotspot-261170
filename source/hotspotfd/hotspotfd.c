@@ -104,7 +104,6 @@
 #define HOTSPOTFD_STATS_PATH    "/var/tmp/hotspotfd.log"
 #define HOTSPOT_ENABLED_SSIDS   "/tmp/.enabled_hotspot_ssids"
 
-#define kMax_InterfaceLength            20
 #define DEBUG_INI_NAME "/etc/debug.ini"
 
 #ifdef WAN_FAILOVER_SUPPORTED
@@ -170,7 +169,6 @@ snooper_statistics_s * gpSnoop_Stats;
 STATIC int  gKeepAliveChecksumCnt = 0;
 STATIC int  gKeepAliveSequenceCnt = 0;
 STATIC int  gDeadInterval = 5 * kDefault_KeepAliveInterval;
-STATIC char gKeepAliveInterface[kMax_InterfaceLength];
 
 STATIC bool gbFirstPrimarySignal = true;
 STATIC bool gbFirstSecondarySignal = true;
@@ -679,9 +677,7 @@ STATIC int _hotspotfd_ping(char *address)
     struct protoent *proto = NULL;
     int cnt = 1;
     int status = STATUS_FAILURE;
-    struct ifreq ifr;
     STATIC int l_iPingCount = 0;
-    errno_t rc = -1;
     bool firstAttempt;
 
     //Determination of IP addr family
@@ -692,13 +688,14 @@ STATIC int _hotspotfd_ping(char *address)
     // This is the number of ping's to send out
     // per keep alive interval
     unsigned keepAliveCount = gKeepAliveCount;
-printf("------- ping >>\n");
-     /*Coverity Fix CID 63000 unused value */
-     int pid = getpid();
-     proto = getprotobyname((addr_type == AF_INET6) ? "IPv6-ICMP" : "ICMP");
-     hname = gethostbyname2(address, addr_type);
-     bzero(&addr_ping_4, sizeof(addr_ping_4));
-     bzero(&addr_ping_6, sizeof(addr_ping_6));
+
+    CcspTraceInfo(("%s: ------- ping >>\n", __func__));
+    /*Coverity Fix CID 63000 unused value */
+    int pid = getpid();
+    proto = getprotobyname((addr_type == AF_INET6) ? "IPv6-ICMP" : "ICMP");
+    hname = gethostbyname2(address, addr_type);
+    bzero(&addr_ping_4, sizeof(addr_ping_4));
+    bzero(&addr_ping_6, sizeof(addr_ping_6));
 
     if (hname) {
         addr_ping_6.sin6_family = addr_ping_4.sin_family = hname->h_addrtype;
@@ -723,32 +720,9 @@ printf("------- ping >>\n");
             perror("socket");
             CcspTraceError(("%s Sock Error sd=%d\n", __func__, sd));
              return STATUS_FAILURE;
-          
       }
 
     do {
-        // Bind to a specific interface only 
-        rc = memset_s(&ifr, sizeof(ifr), 0, sizeof(ifr));
-		ERR_CHK(rc);
-        rc = strcpy_s(ifr.ifr_name, sizeof(ifr.ifr_name), gKeepAliveInterface);
-		if(rc != EOK)
-		{
-                        CcspTraceError(("%s String copy failed\n", __func__));
-			ERR_CHK(rc);
-                          /* Coverity Fix CID 151796 RESOURCE_LEAK */
-                         close(sd);
-			return STATUS_FAILURE;
-		}
-        /*Coverity Fix CID 144091 Buffer Overflow */
-        ifr.ifr_name[ sizeof(ifr.ifr_name) -1 ] = '\0';
-        
-        if (setsockopt(sd, SOL_SOCKET, SO_BINDTODEVICE, (void *)&ifr, sizeof(ifr)) < 0) {
-            perror("Error on SO_BINDTODEVICE");
-            CcspTraceError(("%s Error on SO_BINDTODEVICE..\n", __func__));
-            status = STATUS_FAILURE;
-            break;
-        }
-
         if ( setsockopt(sd, (addr_type == AF_INET6) ? IPPROTO_IPV6 : IPPROTO_IP, IP_TTL, &val, sizeof(val)) != 0) {
             perror("Set TTL option");
             CcspTraceError(("%s Set TTL option failure\n", __func__));
@@ -763,13 +737,13 @@ printf("------- ping >>\n");
             break;
         }
 
-        if (l_iPingCount == 15)		
-		{
-			CcspTraceInfo(("Sending ICMP ping to:%s\n", address));
-			l_iPingCount = 0;
-		}
-		else
-			l_iPingCount++;
+        if (l_iPingCount == 15) {
+            CcspTraceInfo(("%s: Sending ICMP ping to : %s, count : %d\n",  __func__, address, l_iPingCount));
+            l_iPingCount = 0;
+        } else {
+            l_iPingCount++;
+            CcspTraceInfo(("%s: ICMP ping to : %s, count : %d\n",  __func__, address, l_iPingCount));
+        }
 
         firstAttempt = true;
         for (loop = 0;loop < 20; loop++) {
@@ -805,7 +779,7 @@ printf("------- ping >>\n");
                     msg_debug("Echo strings matches\n");
                     status = STATUS_SUCCESS;
                 } else {
-                    CcspTraceInfo(("Echo strings didn't matches\n"));
+                    CcspTraceInfo(("%s: Echo strings didn't matches\n", __func__));
                     status = STATUS_FAILURE;
                 }
 
@@ -835,7 +809,7 @@ printf("------- ping >>\n");
             if ( sendto(sd, &pckt, sizeof(pckt), 0, (addr_type == AF_INET6) ? (struct sockaddr*)&addr_ping_6 : (struct sockaddr*)&addr_ping_4,
                         (addr_type == AF_INET6) ? sizeof(addr_ping_6) : sizeof(addr_ping_4)) <= 0 ) {
                 perror("sendto");
-                CcspTraceError(("sendto error"));
+                CcspTraceError(("%s: sendto error\n", __func__));
             }
 
             usleep(300000);
@@ -853,10 +827,12 @@ printf("------- ping >>\n");
 
 STATIC int hotspotfd_ping(char *address, bool checkClient) {
     //zqiu: do not ping WAG if no client attached, and no new client join in
-printf("------------------ %s \n", __func__); 
+    CcspTraceDebug(("%s ------------------ \n", __func__));
 #if !defined(_COSA_BCM_MIPS_)
-    if((prevPingStatus == STATUS_SUCCESS) && checkClient && !hotspotfd_isClientAttached(NULL))
+    if((prevPingStatus == STATUS_SUCCESS) && checkClient && !hotspotfd_isClientAttached(NULL)) {
+        CcspTraceDebug(("%s: Skipping ping to WAG(%s), when there is no client attached\n", __func__, address));
         return  STATUS_SUCCESS;
+    }
 #else
     UNREFERENCED_PARAMETER(checkClient);
 #endif
@@ -981,7 +957,6 @@ STATIC void hotspotfd_log(void)
         fprintf(out, "gKeepAliveThreshold: %u\n\n", gKeepAliveThreshold);
         fprintf(out, "gSecondaryMaxTime: %u\n", gSecondaryMaxTime);
         fprintf(out, "gSwitchedBackToPrimary %u times\n", gSwitchedBackToPrimary);
-        fprintf(out, "gKeepAliveInterface: %s\n", gKeepAliveInterface);
 
         fprintf(out, "gPriStateIsDown: %u\n", gPriStateIsDown);
         fprintf(out, "gSecStateIsDown: %u\n", gSecStateIsDown);
@@ -1656,33 +1631,6 @@ STATIC int hotspotfd_getStartupParameters(void)
 
             CcspTraceInfo(("Updated old_wan_ipv6addr is  %s\n", old_wan_ipv6));
         }
-
-#ifdef FEATURE_SUPPORT_MAPT_NAT46
-        // Keep Alive Interface
-        if ((status = sysevent_get(sysevent_fd_gs, sysevent_token_gs, SYSEVENT_MAPT_CONFIG_FLAG, buf, sizeof(buf)))) {
-            CcspTraceError(("sysevent_get failed to get %s: %d\n", SYSEVENT_MAPT_CONFIG_FLAG, status));
-            status = STATUS_FAILURE;
-            break;
-        }
-
-        if (strncmp(buf,"set", 3) == 0)
-        {
-          rc = strcpy_s(gKeepAliveInterface, sizeof(gKeepAliveInterface), "map0");
-        }
-        else
-        {
-#endif
-          rc = strcpy_s(gKeepAliveInterface, sizeof(gKeepAliveInterface), "erouter0");
-#ifdef FEATURE_SUPPORT_MAPT_NAT46
-        }
-#endif
-        if(rc != EOK)
-        {
-          ERR_CHK(rc);
-          status = STATUS_FAILURE;
-          break;
-        }
-        msg_debug("gKeepAliveInterface = %s\n", gKeepAliveInterface);
 
         // Keep Alive Interval
         if ((status = sysevent_get(sysevent_fd_gs, sysevent_token_gs, khotspotfd_keep_alive, buf, sizeof(buf)))) {
