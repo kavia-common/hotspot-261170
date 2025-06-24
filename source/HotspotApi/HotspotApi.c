@@ -284,6 +284,62 @@ int ipAddress_version(char *ipAddress){
     return -1;
 }
 
+#if defined (AMENITIES_NETWORK_ENABLED)
+#define VAP_NAME_2G_INDEX "dmsb.MultiLAN.AmenityNetwork_2g_l3net"
+#define VAP_NAME_5G_INDEX "dmsb.MultiLAN.AmenityNetwork_5g_l3net"
+#define VAP_NAME_6G_INDEX "dmsb.MultiLAN.AmenityNetwork_6g_l3net"
+
+void createAmenityBridges(void)
+{
+    char cAmenityNetworkEnabled[8] = {0};
+    char cAmenityBridgeCount[8] = {0};
+    const char *psmIndexes[] = { VAP_NAME_2G_INDEX, VAP_NAME_5G_INDEX, VAP_NAME_6G_INDEX };
+
+    syscfg_get(NULL, "Amenity_Network_Enabled", cAmenityNetworkEnabled, sizeof(cAmenityNetworkEnabled));
+    syscfg_get(NULL, "Amenity_Bridge_Count", cAmenityBridgeCount, sizeof(cAmenityBridgeCount));
+    CcspTraceInfo(("HOTSPOT_LIB : Amenity_Network_Enabled = %s, Amenity_Bridge_Count = %s\n",
+        cAmenityNetworkEnabled, cAmenityBridgeCount));
+    int iBridgeCount = atoi(cAmenityBridgeCount);
+
+    if (strcmp(cAmenityNetworkEnabled, "true") == 0 && iBridgeCount > 0)
+    {
+        int syseventFd;
+        token_t syseventToken;
+        syseventFd = sysevent_open("127.0.0.1", SE_SERVER_WELL_KNOWN_PORT, SE_VERSION, "AmenityBridgeHandler", &syseventToken);
+        if (syseventFd < 0)
+        {
+            CcspTraceError(("HOTSPOT_LIB : sysevent_open failed for AmenityBridgeHandler\n"));
+            return;
+        }
+        CcspTraceInfo(("HOTSPOT_LIB : Amenity Network is enabled, creating bridges and vaps\n"));
+
+        for (int i = 0; i < iBridgeCount && i < (int)(sizeof(psmIndexes)/sizeof(psmIndexes[0])); i++)
+        {
+            char cBridgeIndex[8] = {0};
+            if (0 != PsmGet(psmIndexes[i], cBridgeIndex, sizeof(cBridgeIndex)))
+            {
+                CcspTraceError(("HOTSPOT_LIB : Failed to get Amenity Network index %d from PSM\n", i));
+                continue;
+            }
+
+            if (strlen(cBridgeIndex) > 0)
+            {
+                CcspTraceInfo(("HOTSPOT_LIB : Amenity Network multinet-syncMembers index = %s\n", cBridgeIndex));
+                if (0 != sysevent_set(syseventFd, syseventToken, "multinet-syncMembers", cBridgeIndex, 0))
+                {
+                    CcspTraceError(("HOTSPOT_LIB : Failed to set multinet-syncMembers\n"));
+                }
+            }
+        }
+        sysevent_close(syseventFd, syseventToken);
+    }
+    else
+    {
+        CcspTraceInfo(("HOTSPOT_LIB : Amenity Network is not enabled or no bridges to create\n"));
+    }
+}
+#endif /*AMENITIES_NETWORK_ENABLED*/
+
 int create_tunnel(char *gre_primary_endpoint){
 
    char   cmdBuf[1024];
@@ -367,7 +423,13 @@ int create_tunnel(char *gre_primary_endpoint){
 
          CcspTraceInfo(("HOTSPOT_LIB : ROLLBACK Buffer 1 gre add = %s %d\n", cmdBuf, offset));
          sys_execute_cmd(cmdBuf);
-
+#if defined (AMENITIES_NETWORK_ENABLED)
+     if (access("/tmp/.hotspot_blob_executed", F_OK) == 0)
+     {
+         CcspTraceInfo(("HOTSPOT_LIB : Creating Amenity Bridges\n"));
+         createAmenityBridges();
+     }
+#endif /*AMENITIES_NETWORK_ENABLED*/
 	 return 0;
 }
 

@@ -1945,6 +1945,10 @@ void hotspot_start()
 	gKeepAliveEnable = true;
     bool switchedFromSecondary = false;
     char telemetry_buf[128] = {'\0'};
+    if(0 == syscfg_init())
+    {
+	CcspTraceInfo(("syscfg initialized\n"));
+    }
 #ifdef __HAVE_SYSEVENT__
     sysevent_fd = sysevent_open("127.0.0.1", SE_SERVER_WELL_KNOWN_PORT, SE_VERSION, kHotspotfd_events, &sysevent_token);
 	sysevent_fd_gs = sysevent_open("127.0.0.1", SE_SERVER_WELL_KNOWN_PORT, SE_VERSION, "hotspotfd-gs", &sysevent_token_gs);
